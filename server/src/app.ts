@@ -16,7 +16,8 @@ export async function startServer(port: number) {
     transport: new WebSocketTransport({ pingInterval: 5000, pingMaxRetries: 3 }),
     express: (app) => {
       app.get("/health", (_req, res) => { res.json({ ok: true }); });
-      if (existsSync(DIST)) app.use(express.static(DIST));
+      // File di assets/ memakai hash di namanya, jadi aman disimpan lama; sisanya dicek ulang supaya art baru langsung tampil.
+      if (existsSync(DIST)) app.use(express.static(DIST, { setHeaders: (res, path) => { res.setHeader("Cache-Control", /[\\/]assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache"); } }));
     },
   });
   server.define(ROOM_NAME, GameRoom);

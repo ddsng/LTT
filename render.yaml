@@ -1,0 +1,15 @@
+# Hosting gratis di Render: satu layanan melayani halaman game dan WebSocket sekaligus.
+# Jangan dinaikkan ke lebih dari satu instance, karena room disimpan di memori.
+services:
+  - type: web
+    name: little-things-together
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production

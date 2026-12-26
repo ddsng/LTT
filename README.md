@@ -25,17 +25,15 @@ Buka http://localhost:5173, pilih **Buat dunia baru**, lalu bagikan kode 5 huruf
 
 ### Lewat internet
 
-Setelah di-build, satu proses Node melayani halaman dan WebSocket di satu port:
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/ddsng/LTT)
 
-```bash
-npm run build
-```
+Tombol ini memakai `render.yaml`: satu layanan gratis di Singapura yang melayani halaman dan WebSocket sekaligus. Setiap push ke `main` di-deploy ulang otomatis kalau layanan terhubung ke repo ini.
 
-```bash
-npm start
-```
+- Paket gratis tidur setelah 15 menit tanpa pemain, dan butuh sekitar satu menit untuk bangun.
+- Dunia disimpan di memori, jadi progres hilang saat server tidur, dimulai ulang, atau di-deploy ulang.
+- Pakai satu instance saja.
 
-Jalankan di host Node mana pun yang mendukung WebSocket (`PORT` dibaca dari environment), atau arahkan tunnel ke port 2567. Gunakan satu instance saja karena room disimpan di memori.
+Untuk host Node lain, jalankan `npm run build` lalu `npm start`. `PORT` dibaca dari environment.
 
 ## Kontrol
 
