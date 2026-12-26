@@ -8,6 +8,7 @@ export const PAD = 170;
 export const GROUND = { x: -MAP_SIZE * 32 - PAD, y: -PAD, w: MAP_SIZE * 64 + PAD * 2, h: MAP_SIZE * 32 + PAD * 2 };
 const RES = 1.38; // 4015 px: aman untuk batas tekstur 4096
 const FIELD = 0.72;
+export const GROUND_PX = { w: Math.floor(GROUND.w * RES), h: Math.floor(GROUND.h * RES) };
 
 type C3 = [number, number, number];
 const hex = (h: string): C3 => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -20,7 +21,7 @@ const C = {
 export const waterDist = (x: number, y: number) => Math.min(distToPolyline(x, y, RIVER) - RIVER_HALF, distToSegment(x, y, POND.a, POND.b) - POND.r);
 export const pathDist = (x: number, y: number) => { let d = Math.hypot(x - VILLAGE_CENTER.x, y - VILLAGE_CENTER.y) - 1.9; for (const p of PATHS) d = Math.min(d, distToPolyline(x, y, p.pts) - p.half); return d; };
 
-/** Lukis tanah sebagai satu ilustrasi menerus, bukan ubin berulang. Generator agar layar muat bisa menggambar progres. */
+/** Lukis tanah sebagai satu ilustrasi menerus, bukan ubin berulang. Dijalankan oleh client/tools/build-ground.ts. */
 export function* paintGround(): Generator<number, HTMLCanvasElement> {
   const fw = Math.ceil(GROUND.w * FIELD), fh = Math.ceil(GROUND.h * FIELD);
   const field = document.createElement("canvas"); field.width = fw; field.height = fh;
@@ -57,7 +58,7 @@ export function* paintGround(): Generator<number, HTMLCanvasElement> {
   }
   fctx.putImageData(img, 0, 0);
 
-  const canvas = document.createElement("canvas"); canvas.width = Math.floor(GROUND.w * RES); canvas.height = Math.floor(GROUND.h * RES);
+  const canvas = document.createElement("canvas"); canvas.width = GROUND_PX.w; canvas.height = GROUND_PX.h;
   const ctx = canvas.getContext("2d")!;
   ctx.imageSmoothingQuality = "high"; ctx.drawImage(field, 0, 0, canvas.width, canvas.height);
   yield 0.84;

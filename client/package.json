@@ -1,1 +1,23 @@
-{"name":"@ltt/client","version":"0.1.0","private":true,"type":"module","scripts":{"dev":"vite","build":"vite build","preview":"vite preview"},"dependencies":{"@colyseus/sdk":"^0.18.10","@fontsource/andika":"^6.0.0","@fontsource/gabriela":"^6.0.0","@ltt/shared":"^0.1.0","phaser":"^4.3.0"},"devDependencies":{"@napi-rs/canvas":"^1.2.1","vite":"^8.4.6"}}
+{
+  "name": "@ltt/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.1",
+    "@colyseus/sdk": "^0.18.10",
+    "@fontsource/andika": "^6.0.0",
+    "@fontsource/gabriela": "^6.0.0",
+    "@ltt/shared": "^0.1.0",
+    "phaser": "^4.3.0"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "vite": "^8.4.6"
+  }
+}

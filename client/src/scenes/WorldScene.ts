@@ -8,6 +8,7 @@ import { GROUND } from "../art/ground.ts";
 import { RES } from "../art/watercolor.ts";
 import { EnemyView } from "../entities/EnemyView.ts";
 import { HeroView, ensureHeroTexture } from "../entities/HeroView.ts";
+import { cleanCode, isTouch } from "../platform.ts";
 import { NetworkClient, type GameRoom } from "../network/NetworkClient.ts";
 import { CameraSystem } from "../systems/CameraSystem.ts";
 import { Fx } from "../systems/Fx.ts";
@@ -15,6 +16,7 @@ import { Interpolator } from "../systems/Interpolator.ts";
 import { PredictionSystem } from "../systems/PredictionSystem.ts";
 import { Hud } from "../ui/Hud.ts";
 import { openMenu } from "../ui/Menu.ts";
+import { TouchStick } from "../ui/TouchStick.ts";
 import { ANCHORS } from "./PreloadScene.ts";
 
 const CODES = { up: ["KeyW", "ArrowUp"], down: ["KeyS", "ArrowDown"], left: ["KeyA", "ArrowLeft"], right: ["KeyD", "ArrowRight"] };
@@ -32,6 +34,7 @@ export class WorldScene extends Phaser.Scene {
   private motes: { img: Phaser.GameObjects.Image; a: number; s: number }[] = []; private ripples: { img: Phaser.GameObjects.Image; p: number; x: number }[] = [];
   private telegraph!: Phaser.GameObjects.Graphics;
   private keys = new Set<string>(); private pointer = { x: 0, y: 0, down: false };
+  private stick!: TouchStick; private touchAttack = false;
   private wantDodge = false; private facing = 2; private region: RegionId | null = null; private regionT = 0; private target: string | null = null;
   private debug = false; private ping = 0; private clock = 0; private swingUntil = 0;
 
@@ -48,7 +51,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private async enter() {
-    const code = new URLSearchParams(location.search).get("room")?.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5) || null;
+    const code = cleanCode(new URLSearchParams(location.search).get("room"));
     const room = await this.net.resume(code);
     if (room) this.begin(room); else openMenu(this.net, code, (r) => this.begin(r));
   }
@@ -93,7 +96,9 @@ export class WorldScene extends Phaser.Scene {
   private begin(room: GameRoom) {
     this.room = room;
     const me = room.state.players.get(room.sessionId)!;
-    this.pred = new PredictionSystem(room, me); this.hud = new Hud(room, this.groundCanvas);
+    this.pred = new PredictionSystem(room, me); this.hud = new Hud(room, this.groundCanvas, {
+      attack: (on) => { this.touchAttack = on; }, skill: (id) => this.useSkill(id), dodge: () => { this.wantDodge = true; }, interact: () => this.interact(),
+    });
     this.self = this.makeHero(me); this.facing = me.direction;
     const s = tileToScreen(me.x, me.y); this.cam.snap(s.x, s.y);
     room.onStateChange(() => this.onPatch());
@@ -102,6 +107,7 @@ export class WorldScene extends Phaser.Scene {
     room.onMessage(S2C.dialog, (m: DialogMessage) => this.hud.dialog(m));
     room.onDrop(() => this.hud.connection("lost")); room.onReconnect(() => this.hud.connection("ok")); room.onLeave(() => { this.room = null; this.hud.connection("left"); });
     this.onPatch(); this.bindInput();
+    if (isTouch() && innerHeight > innerWidth) this.hud.toast({ text: "Putar HP ke samping supaya pandangan lebih luas.", tone: "info" });
     window.setInterval(() => { if (this.debug) room.ping((ms) => { this.ping = ms; }); }, 1000);
   }
   private makeHero(p: PlayerData) {
@@ -147,28 +153,39 @@ export class WorldScene extends Phaser.Scene {
       if (this.hud.busy) { if (["KeyF", "Space", "Enter"].includes(e.code)) this.hud.advanceDialog(); if (e.code === "Escape") this.hud.closeDialog(); return; }
       switch (e.code) {
         case "Space": this.wantDodge = true; break;
-        case "KeyF": if (this.target) this.room.send(C2S.interact, { id: this.target }); break;
+        case "KeyF": this.interact(); break;
         case "KeyQ": this.useSkill("burst"); break; case "KeyE": this.useSkill("mend"); break;
         case "KeyI": this.hud.togglePanel("bag"); break; case "Tab": this.hud.togglePanel("char"); break;
         case "Escape": this.hud.closePanel(); break; case "F3": e.preventDefault(); this.debug = !this.debug; break;
       }
     });
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
-    const release = () => { this.keys.clear(); this.pointer.down = false; };
+    const release = () => { this.keys.clear(); this.pointer.down = this.touchAttack = false; this.stick.release(); };
     window.addEventListener("blur", release); document.addEventListener("visibilitychange", release);
-    const canvas = this.game.canvas;
+    const canvas = this.game.canvas; this.stick = new TouchStick(canvas);
     window.addEventListener("pointermove", (e) => { this.pointer.x = e.clientX; this.pointer.y = e.clientY; });
-    canvas.addEventListener("pointerdown", (e) => { if (e.button === 0) { this.pointer.x = e.clientX; this.pointer.y = e.clientY; this.pointer.down = true; (document.activeElement as HTMLElement)?.blur?.(); } });
-    window.addEventListener("pointerup", () => { this.pointer.down = false; }); canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") { if (this.hud.busy) this.hud.advanceDialog(); return; } if (e.button === 0) { this.pointer.x = e.clientX; this.pointer.y = e.clientY; this.pointer.down = true; (document.activeElement as HTMLElement)?.blur?.(); } });
+    window.addEventListener("pointerup", (e) => { if (e.pointerType !== "touch") this.pointer.down = false; }); canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   }
   private moveDir(): Vec2 {
     if (this.hud.busy) return { x: 0, y: 0 };
+    if (this.stick.dir.x || this.stick.dir.y) return this.stick.dir;
     const on = (c: string[]) => (c.some((k) => this.keys.has(k)) ? 1 : 0); return screenDirToWorld(on(CODES.right) - on(CODES.left), on(CODES.down) - on(CODES.up));
   }
-  private tryAttack() {
-    if (!this.pointer.down || this.hud.busy || this.me.hp <= 0 || this.pred.dodging || !this.hud.ready("attack")) return;
+  private interact() { if (this.target) this.room?.send(C2S.interact, { id: this.target }); }
+  /** Di layar sentuh tidak ada mouse untuk membidik: serang monster terdekat, atau ke arah hadap. */
+  private touchAim(): Vec2 {
+    const pos = this.self.pos; let best = ATTACK.range + 1.4, aim = DIRS[this.facing];
+    for (const f of this.foes.values()) { const d = dist(f.pos, pos); if (f.data.state !== "dead" && d > 0.01 && d < best) { best = d; aim = { x: (f.pos.x - pos.x) / d, y: (f.pos.y - pos.y) / d }; } }
+    return aim;
+  }
+  private mouseAim(): Vec2 {
     const c = this.cameras.main, wx = c.midPoint.x + (this.pointer.x - innerWidth / 2) * dpr() / c.zoom, wy = c.midPoint.y + (this.pointer.y - innerHeight / 2) * dpr() / c.zoom, s = this.self.screen;
-    const d = screenToTile(wx - s.x, wy - (s.y - 16)), l = Math.hypot(d.x, d.y) || 1, aim = { x: d.x / l, y: d.y / l };
+    const d = screenToTile(wx - s.x, wy - (s.y - 16)), l = Math.hypot(d.x, d.y) || 1; return { x: d.x / l, y: d.y / l };
+  }
+  private tryAttack() {
+    if (!(this.pointer.down || this.touchAttack) || this.hud.busy || this.me.hp <= 0 || this.pred.dodging || !this.hud.ready("attack")) return;
+    const aim = this.touchAttack ? this.touchAim() : this.mouseAim();
     this.room!.send(C2S.attack, aim); this.hud.cooldown("attack", ATTACK.cooldownMs); this.swing(this.self, aim); this.facing = this.self.dir;
   }
   private useSkill(id: SkillId) { if (this.me.hp > 0 && this.hud.ready(id) && this.me.energy >= SKILLS[id].energy) this.room!.send(C2S.skill, { id }); }

@@ -3,6 +3,7 @@ import {
   type DialogMessage, type GameStateData, type PlayerData, type SkillId, type ToastMessage, type Vec2,
 } from "@ltt/shared";
 import { artImage } from "../art/sprites.ts";
+import { inviteUrl, isTouch } from "../platform.ts";
 import type { GameRoom } from "../network/NetworkClient.ts";
 import { el, svg, uiRoot } from "./dom.ts";
 
@@ -11,7 +12,13 @@ const ICON = {
   burst: '<circle cx="16" cy="16" r="5" fill="#ffe08a"/><path d="M16 3v5M16 24v5M3 16h5M24 16h5M7 7l3 3M22 22l3 3M25 7l-3 3M10 22l-3 3" stroke="#7f6cab" stroke-width="2.6"/>',
   mend: '<path d="M16 4c6 8 9 12 9 16a9 9 0 0 1-18 0c0-4 3-8 9-16z" fill="#a9d3dc"/><path d="M16 15v9M11.5 19.5h9" stroke="#fff8ea" stroke-width="3"/>',
   dodge: '<path d="M5 22c4-10 12-13 19-11M24 11l-7-3M24 11l-5 6M6 27h9" stroke="#5b7549" stroke-width="2.8"/>',
+  act: '<path d="M6 8c0-2 2-3 4-3h12c2 0 4 1 4 3v9c0 2-2 3-4 3h-7l-6 6v-6c-2 0-3-1-3-3z" fill="#ffe08a"/><path d="M11 12.5h.1M16 12.5h.1M21 12.5h.1" stroke-width="3"/>',
+  bag: '<path d="M8 13h16l2 14H6z" fill="#d9b382"/><path d="M11 13c0-9 10-9 10 0M13 18h6"/>',
+  full: '<path d="M5 12V5h7M20 5h7v7M27 20v7h-7M12 27H5v-7" stroke-width="2.8"/>',
+  char: '<circle cx="16" cy="11" r="6" fill="#f0cfa8"/><path d="M5 28c1-8 6-10 11-10s10 2 11 10z" fill="#a9d3dc"/>',
 };
+/** Aksi yang dipicu tombol di layar sentuh. */
+export interface HudActions { attack(on: boolean): void; skill(id: SkillId): void; dodge(): void; interact(): void }
 type SlotId = "attack" | SkillId | "dodge";
 const HELP: [string, string][] = [["WASD", "bergerak"], ["Klik", "menyerang"], ["Q / E", "skill"], ["Spasi", "menghindar"], ["F", "interaksi"], ["I / Tab", "tas / karakter"]];
 
@@ -29,28 +36,40 @@ export class Hud {
   private debug = el("div", { class: "debug hidden" });
   private map = el("canvas", { width: 376, height: 208 }); private mapBase: HTMLCanvasElement;
   private slots = {} as Record<SlotId, { box: HTMLElement; cover: HTMLElement; end: number; total: number }>;
-  private skillBar!: HTMLElement;
+  private skillBar!: HTMLElement; private act = el("div", { class: "slot card act hidden", title: "Interaksi" }, svg(ICON.act));
   private dialogBox: HTMLElement | null = null; private dialogNext: (() => void) | null = null;
   private panel: { kind: "bag" | "char"; box: HTMLElement } | null = null; private panelKey = "";
   private regionTimer = 0; private downSince = 0; private questKey = "";
 
-  constructor(private room: GameRoom, ground: HTMLCanvasElement) {
+  constructor(private room: GameRoom, ground: HTMLCanvasElement, actions: HudActions) {
     const bar = (cls: string, fill: HTMLElement, extra: HTMLElement | null = null) => el("div", { class: `bar ${cls}` }, fill, extra);
-    const slot = (id: SlotId, key: string, title: string) => { const cover = el("i"), box = el("div", { class: "slot card", title }, svg(ICON[id]), cover, el("kbd", {}, key)); this.slots[id] = { box, cover, end: 0, total: 1 }; return box; };
+    const slot = (id: SlotId, key: string, title: string) => { const cover = el("i"), box = el("div", { class: `slot card ${id}`, title }, svg(ICON[id]), cover, el("kbd", {}, key)); this.slots[id] = { box, cover, end: 0, total: 1 }; return box; };
     this.mate.box.append(el("div", { class: "row" }, this.mate.name, this.mate.info), bar("hp", this.mate.hp));
     const copy = el("button", { type: "button", class: "btn", onclick: async () => {
-      try { await navigator.clipboard.writeText(location.href); copy.textContent = "Tautan tersalin"; } catch { copy.textContent = "Salin dari bilah alamat"; }
+      const url = inviteUrl(room.roomId);
+      if (isTouch() && navigator.share) { try { await navigator.share({ title: "Little Things Together", text: `Masuk ke duniaku di Elaria. Kodenya ${room.roomId}.`, url }); } catch { /* lembar berbagi ditutup */ } return; }
+      try { await navigator.clipboard.writeText(url); copy.textContent = "Tautan tersalin"; } catch { copy.textContent = "Bagikan kodenya saja"; }
       setTimeout(() => { copy.textContent = "Salin tautan"; }, 2200);
-    } }, "Salin tautan");
-    this.invite.append("Ajak teman dengan kode", el("strong", {}, room.roomId), copy);
+    } }, isTouch() ? "Ajak teman" : "Salin tautan");
+    this.invite.append(isTouch() ? "Kode duniamu" : "Ajak teman dengan kode", el("strong", {}, room.roomId), copy);
     this.arrow.append(el("div", {}, this.arrowIcon, this.arrowName));
+    // pointerdown, bukan click: aksi langsung terasa dan bisa ditekan bersamaan dengan joystick.
+    const press = (n: HTMLElement, on: () => void, off?: () => void) => {
+      n.addEventListener("pointerdown", (e) => { e.preventDefault(); n.setPointerCapture(e.pointerId); n.classList.add("on"); on(); });
+      n.addEventListener("lostpointercapture", () => { n.classList.remove("on"); off?.(); });
+    };
+    const tool = (kind: "bag" | "char", name: string) => el("button", { type: "button", class: "card", "aria-label": name, onclick: () => this.togglePanel(kind) }, svg(ICON[kind]));
     const help = el("div", { class: "help" }, ...HELP.map(([k, v]) => el("div", {}, el("kbd", {}, k), v)));
     setTimeout(() => { help.style.opacity = "0"; }, 40000);
     this.root.append(
       this.down, el("div", { class: "me card" }, el("div", { class: "row" }, this.me.name, this.me.info), bar("hp", this.me.hp, this.me.hpText), bar("en", this.me.en), bar("xp", this.me.xp)),
       this.mate.box, this.invite, el("div", { class: "map" }, this.map), this.quest,
-      this.skillBar = el("div", { class: "skills" }, slot("attack", "Klik", "Serangan"), slot("burst", "Q", `${SKILLS.burst.name}: serangan melingkar, ${SKILLS.burst.energy} energi`), slot("mend", "E", `${SKILLS.mend.name}: memulihkan kalian berdua, ${SKILLS.mend.energy} energi`), slot("dodge", "Spasi", "Menghindar")),
+      this.skillBar = el("div", { class: "skills" }, slot("attack", "Klik", "Serangan"), slot("burst", "Q", `${SKILLS.burst.name}: serangan melingkar, ${SKILLS.burst.energy} energi`), slot("mend", "E", `${SKILLS.mend.name}: memulihkan kalian berdua, ${SKILLS.mend.energy} energi`), slot("dodge", "Spasi", "Menghindar"), this.act),
+      el("div", { class: "tools" }, tool("bag", "Tas"), tool("char", "Karakter dan quest"), this.fullButton()),
       help, this.region, this.toasts, this.prompt, this.arrow, this.debug, this.net);
+    press(this.slots.attack.box, () => actions.attack(true), () => actions.attack(false));
+    for (const id of ["burst", "mend"] as const) press(this.slots[id].box, () => actions.skill(id));
+    press(this.slots.dodge.box, () => actions.dodge()); press(this.act, () => actions.interact()); press(this.prompt, () => actions.interact());
     uiRoot().append(this.root);
     this.mapBase = this.bakeMap(ground);
   }
@@ -87,8 +106,8 @@ export class Hud {
     if (mate) { set(this.mate.name, mate.characterName); set(this.mate.info, !mate.connected ? "terputus" : mate.hp <= 0 ? "butuh bantuan" : `Level ${mate.level}`); fill(this.mate.hp, mate.hp / mate.maxHp); }
     const q = state.quest, key = `${q.stage}/${q.progress}`;
     if (key !== this.questKey) { this.questKey = key; this.quest.replaceChildren(el("b", {}, q.title), el("p", {}, q.description + (q.target > 1 ? ` (${q.progress}/${q.target})` : ""))); }
-    this.prompt.classList.toggle("hidden", !prompt || !!this.dialogBox);
-    if (prompt) { const t = "F" + prompt.text; if (this.prompt.textContent !== t) this.prompt.replaceChildren(el("kbd", {}, "F"), prompt.text); this.prompt.style.left = `${prompt.x}px`; this.prompt.style.top = `${prompt.y}px`; }
+    this.prompt.classList.toggle("hidden", !prompt || !!this.dialogBox); this.act.classList.toggle("hidden", !prompt);
+    if (prompt) { if (this.prompt.dataset.t !== prompt.text) { this.prompt.dataset.t = prompt.text; this.prompt.replaceChildren(el("kbd", {}, "F"), prompt.text); } this.prompt.style.left = `${prompt.x}px`; this.prompt.style.top = `${prompt.y}px`; }
     const now = performance.now();
     this.slots.dodge.end = now + (dodgeCd / 60) * 1000; this.slots.dodge.total = 1500;
     for (const s of Object.values(this.slots)) s.cover.style.transform = `scaleY(${Math.max(0, Math.min(1, (s.end - now) / s.total)).toFixed(3)})`;
@@ -112,7 +131,7 @@ export class Hud {
     this.closeDialog(); this.closePanel();
     const p = el("p"), hint = el("small"), face = el("canvas", { width: 224, height: 248 }), g = face.getContext("2d")!; let i = 0;
     const im = artImage("maren-portrait"), k = Math.min(224 / im.width, 248 / im.height); g.imageSmoothingQuality = "high"; g.drawImage(im, (224 - im.width * k) / 2, 248 - im.height * k, im.width * k, im.height * k);
-    const show = () => { p.textContent = m.lines[i]; hint.textContent = i < m.lines.length - 1 ? "F untuk lanjut" : "F untuk menutup"; };
+    const show = () => { p.textContent = m.lines[i]; hint.textContent = `${isTouch() ? "Ketuk" : "F"} untuk ${i < m.lines.length - 1 ? "lanjut" : "menutup"}`; };
     this.dialogNext = () => { if (++i < m.lines.length) show(); else this.closeDialog(); };
     this.dialogBox = el("div", { class: "dialog card", role: "dialog", "aria-label": m.speaker, onclick: () => this.advanceDialog() }, face, el("b", {}, m.speaker), p, hint);
     show(); this.root.append(this.dialogBox); this.skillBar.classList.add("hidden");
@@ -128,8 +147,25 @@ export class Hud {
     const dl = (rows: [string, string][]) => el("dl", {}, ...rows.flatMap(([a, b]) => [el("dt", {}, a), el("dd", {}, b)]));
     const kids = this.panel!.kind === "bag"
       ? [el("h2", {}, "Tas"), dl([["Gold", `${me.gold}`], ["Daun Embun", `${me.herbs}`]]), el("button", { type: "button", class: "btn", disabled: me.herbs === 0 || me.hp >= me.maxHp || me.hp <= 0, onclick: () => this.room.send(C2S.useHerb) }, `Pakai Daun Embun (+${HERB_HEAL} HP)`), items.length ? el("ul", {}, ...items.map((i) => el("li", {}, i))) : el("p", {}, "Belum ada benda koleksi.")]
-      : [el("h2", {}, me.characterName), dl([["Level", `${me.level}`], ["XP", `${me.xp} / ${xpToNext(me.level)}`], ["HP", `${me.hp} / ${me.maxHp}`], ["Serangan", `${damageFor(me.level)}`]]), el("h2", {}, q.title), el("p", {}, q.description)];
-    this.panel!.box.replaceChildren(...kids);
+      : [el("h2", {}, me.characterName), dl([["Level", `${me.level}`], ["XP", `${me.xp} / ${xpToNext(me.level)}`], ["HP", `${me.hp} / ${me.maxHp}`], ["Serangan", `${damageFor(me.level)}`]]), el("h2", {}, q.title), el("p", {}, q.description), this.leaveButton()];
+    this.panel!.box.replaceChildren(el("button", { type: "button", class: "close", "aria-label": "Tutup", onclick: () => this.closePanel() }, "×"), ...kids);
+  }
+
+  /** App tidak punya tombol kembali seperti browser, jadi keluar lewat sini. Dua ketukan supaya tidak terpencet. */
+  private leaveButton() {
+    const b = el("button", { type: "button", class: "btn", onclick: () => { if (b.dataset.sure) { void this.room.leave(); return; } b.dataset.sure = "1"; b.textContent = "Ketuk lagi untuk keluar"; } }, "Keluar dari dunia"); return b;
+  }
+
+  /** Menyembunyikan bilah alamat dan mengunci posisi mendatar. Safari di iPhone tidak mendukungnya, jadi tombolnya tidak muncul di sana. */
+  private fullButton() {
+    if (!document.fullscreenEnabled) return null;
+    return el("button", { type: "button", class: "card", "aria-label": "Layar penuh", onclick: async () => {
+      try {
+        if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+        await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+        await (screen.orientation as any)?.lock?.("landscape");
+      } catch { /* ditolak browser; game tetap jalan seperti biasa */ }
+    } }, svg(ICON.full));
   }
 
   // --- Koneksi ---

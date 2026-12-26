@@ -18,7 +18,9 @@
     "typecheck": "tsc --noEmit -p shared && tsc --noEmit -p server && tsc --noEmit -p client",
     "test": "npm run test -w server",
     "companion": "tsx server/tools/companion.ts",
-    "art": "node client/tools/build-art.mjs"
+    "art": "node client/tools/build-art.mjs",
+    "ground": "tsx client/tools/build-ground.ts",
+    "icons": "node client/tools/build-icons.mjs"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",

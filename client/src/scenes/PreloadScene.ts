@@ -1,13 +1,13 @@
 import * as Phaser from "phaser";
 import { ART, type Art } from "../art/props.ts";
-import { paintGround } from "../art/ground.ts";
-import { loadSprites, spriteCanvas } from "../art/sprites.ts";
+import { GROUND_PX } from "../art/ground.ts";
+import { artImage, loadSprites, spriteCanvas } from "../art/sprites.ts";
 import { addNpcTexture } from "../entities/HeroView.ts";
 import { el, uiRoot } from "../ui/dom.ts";
 
 export const ANCHORS = new Map<string, { ox: number; oy: number }>();
 
-/** Melukis semua tekstur saat muat, dicicil per frame supaya bilah progres tetap bergerak. */
+/** Menyiapkan semua tekstur saat muat, dicicil per frame supaya bilah progres tetap bergerak. */
 export class PreloadScene extends Phaser.Scene {
   constructor() { super("Preload"); }
   async create() {
@@ -26,18 +26,19 @@ export class PreloadScene extends Phaser.Scene {
       this.textures.addCanvas(key, c);
       const res = key.startsWith("glow") ? 1 : 2;
       ANCHORS.set(key, key.startsWith("glow") ? { ox: 0.5, oy: 0.5 } : { ox: (a.ax * res) / c.width, oy: (a.ay * res) / c.height });
-      await step((i / ART.length) * 0.4);
+      await step((i / ART.length) * 0.5);
     }
-    try { await loadSprites((p) => { fill.style.width = `${Math.round(40 + p * 12)}%`; }); }
+    try { await loadSprites((p) => { fill.style.width = `${Math.round(50 + p * 50)}%`; }); }
     catch (e) { console.error(e); box.lastChild!.textContent = "Gambar karakter gagal dimuat. Muat ulang halaman."; return; }
     for (const n of ["slime", "guardian", "face-calm", "face-angry", "face-hurt"] as const) this.textures.addCanvas(n, spriteCanvas(n));
     addNpcTexture(this);
-    const g = paintGround(); let r = g.next();
-    while (!r.done) { await step(0.52 + r.value * 0.48); r = g.next(); }
-    this.textures.addCanvas("ground", r.value);
+    // Tanah sudah dilukis saat build (`npm run ground`); di HP, melukisnya langsung makan beberapa detik.
+    const ground = document.createElement("canvas"); ground.width = GROUND_PX.w; ground.height = GROUND_PX.h;
+    ground.getContext("2d")!.drawImage(artImage("ground"), 0, 0);
+    this.textures.addCanvas("ground", ground);
     performance.measure("paint", "paint-start");
     fill.style.width = "100%";
-    this.scene.start("World", { ground: r.value });
+    this.scene.start("World", { ground });
     setTimeout(() => box.classList.add("done"), 120); setTimeout(() => box.remove(), 900);
   }
 }

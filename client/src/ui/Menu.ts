@@ -1,6 +1,7 @@
 import { LOOKS, type CharacterLook } from "@ltt/shared";
 import { DIR_FLIP, DIR_ROW, HERO_FOOT_Y, HERO_FRAMES, HERO_H, HERO_W, SPRITE_RES, heroAtlas, heroFrame } from "../art/sprites.ts";
 import { joinErrorText, loadProfile, type GameRoom, type NetworkClient, type Profile } from "../network/NetworkClient.ts";
+import { NATIVE, isTouch, parseServer, saveServerUrl, serverUrl } from "../platform.ts";
 import { el, uiRoot } from "./dom.ts";
 
 /** Menu pembuka: buat karakter, lalu buat dunia atau masuk dengan kode. */
@@ -8,6 +9,14 @@ export function openMenu(net: NetworkClient, invited: string | null, onRoom: (r:
   const saved = loadProfile(), look: CharacterLook = saved?.look ?? { outfit: Math.floor(Math.random() * 6), hair: Math.floor(Math.random() * 5), hairStyle: 0, skin: 1 };
   const name = el("input", { type: "text", maxLength: 16, value: saved?.name ?? "", placeholder: "Petualang", autocomplete: "off" });
   const code = el("input", { type: "text", maxLength: 5, value: invited ?? "", autocomplete: "off", spellcheck: false });
+  // Hanya di app: halaman web sudah tahu alamat servernya sendiri.
+  const server = el("input", { type: "url", value: serverUrl(), placeholder: "https://...", autocomplete: "off", autocapitalize: "off", spellcheck: false });
+  const useServer = () => {
+    if (!NATIVE) return true;
+    const s = parseServer(server.value); if (!s) return false;
+    saveServerUrl(s.url); server.value = s.url; if (s.code) code.value = s.code; return true;
+  };
+  server.addEventListener("change", useServer);
   const err = el("p", { class: "err", role: "alert" }), preview = el("canvas", { width: 232, height: 296 });
   const row = (label: string, key: keyof CharacterLook, names: readonly string[], colors?: readonly string[]) => {
     const btns = names.map((n, i) => el("button", { type: "button", class: colors ? "sw" : "chip", title: n, "aria-label": `${label}: ${n}`, onclick: () => { look[key] = i; sync(); } }, colors ? "" : n));
@@ -17,10 +26,11 @@ export function openMenu(net: NetworkClient, invited: string | null, onRoom: (r:
     return el("div", { role: "group", "aria-label": label }, el("span", {}, label), ...btns);
   };
   const go = async (join: boolean) => {
+    if (!useServer()) { err.textContent = "Tempel tautan undangan dari teman, atau alamat server game."; server.focus(); return; }
     if (join && code.value.trim().length !== 5) { err.textContent = "Kode dunia terdiri dari 5 karakter."; code.focus(); return; }
     const p: Profile = { name: name.value.trim() || "Petualang", look };
     err.textContent = ""; create.disabled = joinBtn.disabled = true;
-    try { const room = await (join ? net.join(code.value, p) : net.create(p)); cancelAnimationFrame(raf); menu.remove(); onRoom(room); }
+    try { const room = await (join ? net.join(code.value, p) : net.create(p)); cancelAnimationFrame(raf); (document.activeElement as HTMLElement)?.blur?.(); menu.remove(); scrollTo(0, 0); onRoom(room); }
     catch (e) { console.warn(e); err.textContent = joinErrorText(e); }
     finally { create.disabled = joinBtn.disabled = false; }
   };
@@ -34,7 +44,7 @@ export function openMenu(net: NetworkClient, invited: string | null, onRoom: (r:
     el("p", {}, invited ? "Temanmu sudah menunggu di Elaria." : "Petualangan kecil untuk dua orang di dunia Elaria."),
     el("div", { class: "look" }, preview, el("div", {}, el("label", { class: "field" }, "Nama", name),
       el("div", { class: "opts" }, row("Pakaian", "outfit", LOOKS.outfitName, LOOKS.outfit), row("Rambut", "hair", LOOKS.hairName, LOOKS.hair), row("Kulit", "skin", LOOKS.skinName, LOOKS.skin)))),
-    ...(invited ? [joinBtn, el("div", { style: "margin-top:12px;text-align:center" }, create)] : [create, joinRow]), err);
+    ...(invited ? [joinBtn, el("div", { style: "margin-top:12px;text-align:center" }, create)] : [create, joinRow]), NATIVE ? el("label", { class: "field server" }, "Tautan undangan atau alamat server", server) : null, err);
   uiRoot().append(menu);
 
   const ctx = preview.getContext("2d")!; let raf = 0;
@@ -47,5 +57,5 @@ export function openMenu(net: NetworkClient, invited: string | null, onRoom: (r:
     raf = requestAnimationFrame(draw);
   };
   raf = requestAnimationFrame(draw);
-  name.focus();
+  if (!isTouch()) name.focus(); // di HP, fokus otomatis memunculkan keyboard yang menutupi menu
 }

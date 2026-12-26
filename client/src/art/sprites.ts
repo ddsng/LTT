@@ -1,4 +1,5 @@
 import { LOOKS, type CharacterLook, type PlayerAnim } from "@ltt/shared";
+import { isTouch } from "../platform.ts";
 
 /**
  * Sprite lukisan tangan. Gambar asli ada di art-source/, hasil olahannya di client/public/art/ (`npm run art`).
@@ -17,7 +18,7 @@ const START = {} as Record<PlayerAnim, number>;
 /** Kotak satu frame, dalam satuan dunia (belum dikali resolusi). */
 export function heroFrame(anim: PlayerAnim, row: number, i: number) { const n = START[anim] + row * HERO_FRAMES[anim].n + i; return { x: (n % COLS) * HERO_W, y: Math.floor(n / COLS) * HERO_H }; }
 
-const NAMES = ["hero", "hero-parts", "maren", "maren-portrait", "slime", "guardian", "face-calm", "face-angry", "face-hurt"] as const;
+const NAMES = ["ground", "hero", "hero-parts", "maren", "maren-portrait", "slime", "guardian", "face-calm", "face-angry", "face-hurt"] as const;
 export type ArtName = (typeof NAMES)[number];
 const images = {} as Record<ArtName, HTMLImageElement>;
 export async function loadSprites(progress: (p: number) => void) {
@@ -27,7 +28,8 @@ export async function loadSprites(progress: (p: number) => void) {
 export const artImage = (n: ArtName) => images[n];
 
 /** Layar biasa tidak butuh resolusi penuh; diperkecil dengan halus di sini supaya sprite tidak berkedip saat bergerak. */
-export const SPRITE_RES = (typeof window !== "undefined" ? window.devicePixelRatio : 1) > 1.25 ? ART_PX : ART_PX / 2;
+/** HP dan tablet memakai 3: zoom kameranya lebih kecil, dan Safari membatasi memori kanvas. */
+export const SPRITE_RES = isTouch() ? 3 : (typeof window !== "undefined" ? window.devicePixelRatio : 1) > 1.25 ? ART_PX : ART_PX / 2;
 function toCanvas(src: HTMLImageElement | HTMLCanvasElement, res = SPRITE_RES) {
   const k = res / ART_PX, c = document.createElement("canvas"); c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
   const g = c.getContext("2d")!; g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, c.width, c.height); return c;
@@ -60,6 +62,7 @@ export function heroAtlas(l: Omit<CharacterLook, "hairStyle">): HTMLCanvasElemen
   const ratio = target.map((t, i) => t && (t.map((v, c) => v / mean[i][c]) as RGB));
   for (let i = 0, o = 0; i < part.length; i++, o += 4) { const r = ratio[part[i]]; if (!r) continue; d[o] *= r[0]; d[o + 1] *= r[1]; d[o + 2] *= r[2]; }
   g.putImageData(out, 0, 0);
-  const small = toCanvas(full); cache.set(key, small); if (cache.size > 6) cache.delete(cache.keys().next().value!);
+  const small = toCanvas(full); full.width = full.height = 0; // Safari baru melepas memori kanvas kalau ukurannya dinolkan
+  cache.set(key, small); if (cache.size > (isTouch() ? 3 : 6)) cache.delete(cache.keys().next().value!);
   return small;
 }

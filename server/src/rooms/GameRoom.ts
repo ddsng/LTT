@@ -1,6 +1,6 @@
 import { Room, type Client } from "@colyseus/core";
 import {
-  C2S, ENEMY, ENEMY_CORPSE_MS, ENEMY_RESPAWN_MS, ENEMY_SPAWNS, HERB_HEAL, LOOKS, PLAYER, RECONNECT_SECONDS, S2C, SPAWN, TICK_MS, WORLD,
+  C2S, ENEMY, ENEMY_CORPSE_MS, ENEMY_RESPAWN_MS, ENEMY_SPAWNS, HERB_HEAL, LOOKS, PLAYER, RECONNECT_ALONE_SECONDS, RECONNECT_SECONDS, S2C, SPAWN, TICK_MS, WORLD,
   maxHpFor, xpToNext,
   type DialogMessage, type EnemySpawn, type FxEvent, type JoinOptions, type SkillId, type ToastMessage,
 } from "@ltt/shared";
@@ -89,7 +89,7 @@ export class GameRoom extends Room<{ state: GameState }> implements QuestHost {
     const p = this.state.players.get(client.sessionId);
     if (p) p.connected = false;
     this.players.get(client.sessionId)!.queue.length = 0;
-    this.allowReconnection(client, RECONNECT_SECONDS);
+    this.allowReconnection(client, this.state.players.size > 1 ? RECONNECT_SECONDS : RECONNECT_ALONE_SECONDS);
   }
 
   override onReconnect(client: Client) {

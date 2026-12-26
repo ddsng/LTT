@@ -48,6 +48,18 @@ Untuk host Node lain, jalankan `npm run build` lalu `npm start`. `PORT` dibaca d
 | I / Tab | Tas / karakter dan quest |
 | F3 | Panel debug: FPS, ping, koreksi prediksi |
 
+### Di HP
+
+Buka tautan yang sama di browser HP. Kontrol sentuh muncul otomatis, dan posisi mendatar memberi pandangan paling luas.
+
+| Sentuhan | Fungsi |
+|---|---|
+| Geser jempol di sisi kiri layar | Bergerak |
+| Tombol pedang (tahan) | Menyerang monster terdekat |
+| Tombol matahari, tetes air, panah | Semburan Lumen, Embun Pemulih, menghindar |
+| Tombol kuning | Interaksi, muncul saat ada yang bisa didekati |
+| Ikon tas, orang, bingkai | Tas, karakter dan quest, layar penuh (jika browser mendukung) |
+
 ## Tes
 
 ```bash

@@ -96,6 +96,8 @@ export const HERB_HEAL = 25;
 /** Jarak maksimal party [GDD §22]; hanya mencegah menjauh, tidak pernah menarik pemain. */
 export const PARTY_LEASH = 17;
 export const RECONNECT_SECONDS = 60;
+/** Sendirian di dunia: ditahan lebih lama, karena di HP pembuat dunia pindah ke app lain untuk mengirim undangan. */
+export const RECONNECT_ALONE_SECONDS = 300;
 
 export const xpToNext = (level: number) => 60 + (level - 1) * 45;
 export const maxHpFor = (level: number) => PLAYER.maxHp + (level - 1) * PLAYER.hpPerLevel;

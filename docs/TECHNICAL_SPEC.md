@@ -11,7 +11,7 @@
 | `server/src/rooms/GameRoom.ts` | Siklus hidup room, tick 20 Hz, reconnect |
 | `server/src/systems` | Movement, Combat, EnemyAI, Quest |
 | `client/src/systems/PredictionSystem.ts` | Prediksi dan rekonsiliasi |
-| `client/src/art` | Dunia dilukis lewat kode saat muat; `sprites.ts` memuat karakter lukisan tangan dan mengganti warnanya |
+| `client/src/art` | Benda dunia dilukis lewat kode saat muat, tanah dilukis saat build (`npm run ground`); `sprites.ts` memuat karakter lukisan tangan dan mengganti warnanya |
 | `art-source` | Gambar asli karakter dan monster dari pemilik proyek |
 | `client/src/scenes/WorldScene.ts` | Dunia, input, dan sinkronisasi tampilan |
 
@@ -22,12 +22,13 @@
 - Server hanya memproses langkah sebanyak waktu nyata yang berlalu, sehingga input berlebih tidak mempercepat pemain.
 - Partner dan musuh ditampilkan sekitar 105 ms di belakang server dengan interpolasi.
 - Damage, cooldown, jangkauan, hadiah, dan quest diputuskan server.
-- Pemain yang terputus ditahan 60 detik, kebal, dan dapat melanjutkan setelah reload. Selama itu kursinya tetap terisi.
+- Pemain yang terputus ditahan 60 detik (5 menit kalau sendirian di dunianya), kebal, dan dapat melanjutkan setelah reload. Selama itu kursinya tetap terisi.
 - Jam simulasi diukur dengan `performance.now()`. `clock.deltaTime` Colyseus tidak boleh dipakai bersama `broadcastPatch()` manual karena nilainya jauh lebih kecil dari waktu nyata.
 
 ## Menambah konten
 
 - **Karakter dan monster:** ganti file di `art-source/` dengan nama dan susunan yang sama, lalu jalankan `npm run art`. Skrip `client/tools/build-art.mjs` menyamakan tinggi dan titik kaki, membuat peta warna, dan menghapus bayangan tanah. Peta warna mengandalkan rambut cokelat, baju terakota, dan jubah cokelat muda; kalau warna aslinya berubah, sesuaikan `classify()`.
+- **Tanah:** jalankan `npm run ground` setiap kali `map.ts` atau `art/ground.ts` berubah. Kalau lupa, gambar jalan dan sungai tidak cocok dengan collision.
 - **Benda dunia:** tambah gambar di `art/props.ts`, letakkan di `placeProps()`, dan beri collider di `PROP_COLLIDERS`.
 - **Musuh:** tambah entri di `ENEMY`, tekstur dengan nama yang sama, dan titik di `ENEMY_SPAWNS`. Pola serangan baru ditulis di `EnemyAISystem.ts`.
 - Jalankan tes setelah mengubah map: tes memastikan semua objek tetap bisa dicapai.
